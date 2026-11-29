@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from http import HTTPStatus
 from typing import Any
@@ -107,3 +108,18 @@ def test_sell_membership_validation_error(
     )
 
     assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+def test_concurrent_sales_create_single_membership(
+    api: TestClient, client: dict[str, Any]
+) -> None:
+    with ThreadPoolExecutor(max_workers=16) as pool:
+        codes = list(
+            pool.map(
+                lambda _: buy(api, client["id"], UNLIMITED).status_code,
+                range(32),
+            )
+        )
+
+    assert codes.count(HTTPStatus.CREATED) == 1
+    assert codes.count(HTTPStatus.CONFLICT) == 31

@@ -1,7 +1,8 @@
 from collections.abc import Sequence
 from datetime import date, timedelta
+from typing import Any, cast
 
-from sqlalchemy import select
+from sqlalchemy import CursorResult, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -40,9 +41,18 @@ def create_client(session: Session, name: str, phone: str) -> Client:
     return client
 
 
+def _lock_client(session: Session, client_id: int) -> None:
+    locked = session.execute(
+        update(Client).where(Client.id == client_id).values(id=Client.id)
+    )
+    if cast("CursorResult[Any]", locked).rowcount == 0:
+        raise NotFoundError("Клиент не найден")
+
+
 def sell_membership(
     session: Session, client_id: int, plan_id: int
 ) -> Membership:
+    _lock_client(session, client_id)
     client = get_client(session, client_id)
     plan = session.get(Plan, plan_id)
     if plan is None:
@@ -67,7 +77,20 @@ def register_visit(session: Session, client_id: int) -> Visit:
     if membership is None:
         raise BadRequestError("Нет активного абонемента")
     if membership.visits_left is not None:
-        membership.visits_left -= 1
+
+        stmt = (
+            update(Membership)
+            .where(
+                Membership.id == membership.id,
+                Membership.visits_left > 0,
+            )
+            .values(visits_left=Membership.visits_left - 1)
+        )
+        spent = cast("CursorResult[Any]", session.execute(stmt))
+        if spent.rowcount == 0:
+            session.rollback()
+            raise BadRequestError("Нет активного абонемента")
+        session.refresh(membership)
     visit = Visit(client_id=client_id, membership=membership)
     session.add(visit)
     session.commit()

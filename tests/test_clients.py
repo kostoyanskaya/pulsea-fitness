@@ -46,6 +46,7 @@ def test_duplicate_phone_returns_conflict(
         {"name": "Иван", "phone": "abc"},
         {"name": "Иван", "phone": "123"},
         {"name": "Иван", "phone": "+7 (999) 123-45-67"},
+        {"name": "Иван", "phone": "٠٠٠٠٠٠٠٠٠٠٠"},
     ],
 )
 def test_create_client_validation_error(
@@ -128,3 +129,33 @@ def test_list_all_clients_without_filter(
     api.post("/clients", json={"name": "Анна", "phone": "+79990000000"})
 
     assert len(api.get("/clients").json()) == 2
+
+
+def test_phone_without_plus_is_normalized(api: TestClient) -> None:
+    response = api.post(
+        "/clients", json={"name": "Анна", "phone": "79990000000"}
+    )
+
+    assert response.status_code == HTTPStatus.CREATED
+    assert response.json()["phone"] == "+79990000000"
+
+
+def test_duplicate_phone_with_different_format_returns_conflict(
+    api: TestClient, client: dict[str, Any]
+) -> None:
+    response = api.post(
+        "/clients",
+        json={"name": "Другой", "phone": client["phone"].removeprefix("+")},
+    )
+
+    assert response.status_code == HTTPStatus.CONFLICT
+
+
+def test_find_client_by_phone_without_plus(
+    api: TestClient, client: dict[str, Any]
+) -> None:
+    phone = client["phone"].removeprefix("+")
+
+    response = api.get("/clients", params={"phone": phone})
+
+    assert response.json() == [client]

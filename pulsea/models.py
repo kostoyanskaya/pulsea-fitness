@@ -33,18 +33,12 @@ class Membership(Base):
     plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id"))
     start_date: Mapped[date]
     end_date: Mapped[date]
-    visits_left: Mapped[int | None]  # None — безлимит
+    visits_left: Mapped[int | None]
     plan: Mapped[Plan] = relationship(lazy="joined")
 
     @property
     def is_active(self) -> bool:
-        return (
-            self.end_date >= date.today()
-            and (
-                self.visits_left is None
-                or self.visits_left > 0
-            )
-        )
+        return self.end_date >= date.today() and self.visits_left != 0
 
 
 class Client(Base):

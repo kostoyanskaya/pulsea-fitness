@@ -1,15 +1,30 @@
 from datetime import date, datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+)
 
-PHONE_PATTERN = r"^\+?\d{10,15}$"
+PHONE_PATTERN = r"^\+?[0-9]{10,15}$"
 
 Name = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
 ]
-Phone = Annotated[str, Field(pattern=PHONE_PATTERN)]
+
+
+def normalize_phone(phone: str) -> str:
+    """Канонический вид номера: «+» и цифры (79991234567 -> +79991234567)."""
+    return phone if phone.startswith("+") else f"+{phone}"
+
+
+Phone = Annotated[
+    str, Field(pattern=PHONE_PATTERN), AfterValidator(normalize_phone)
+]
 
 
 class ORMModel(BaseModel):

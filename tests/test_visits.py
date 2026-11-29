@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from http import HTTPStatus
 from typing import Any
@@ -157,3 +158,19 @@ def test_history_for_unknown_client_returns_404(api: TestClient) -> None:
     response = api.get("/clients/999/visits")
 
     assert response.status_code == HTTPStatus.NOT_FOUND
+
+
+def test_concurrent_visits_do_not_exceed_limit(
+    api: TestClient, client: dict[str, Any]
+) -> None:
+    buy(api, client["id"], EIGHT_VISITS)
+
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        codes = list(
+            pool.map(lambda _: visit(api, client["id"]).status_code,
+                     range(30))
+        )
+
+    assert codes.count(HTTPStatus.CREATED) == 8
+    history = api.get(f"/clients/{client['id']}/visits").json()
+    assert len(history) == 8
